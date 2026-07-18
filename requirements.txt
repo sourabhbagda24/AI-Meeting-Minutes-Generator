@@ -1,0 +1,9 @@
+streamlit
+python-dotenv
+langchain
+langchain-core
+langchain-community
+langchain-google-genai
+groq
+langchain-groq
+python-dotenv
