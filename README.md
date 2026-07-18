@@ -1,24 +1,28 @@
-# LangChain Agent with Tools 🤖
+# AI Meeting Minutes Generator 📝
 
-A simple **Streamlit** app that demonstrates how to build a **tool-calling AI agent** with **LangChain** and **Google Gemini**. It's a learning project exploring how LangChain agents decide when to use custom tools vs. answering from their own knowledge.
+A **Streamlit** app that turns a raw meeting transcript (e.g. from Google Meet, Zoom, or Teams) into a clean, professional **Minutes of Meeting (MOM)** document — automatically, using AI agents powered by **Groq's LLaMA 3.3 70B** model.
 
 ## What it does
 
-The agent is given two custom tools:
+Paste a meeting transcript into the app, click **"Generate MOM"**, and 5 specialized AI agents analyze it in parallel to extract:
 
-| Tool | Purpose |
+| Agent | Extracts |
 |---|---|
-| `calculator` | Evaluates math expressions (e.g. `"12 * (4 + 3)"`) |
-| `word_counter` | Counts the number of words in a piece of text |
+| `summary` | Meeting summary + key discussion points |
+| `decision` | Decisions made during the meeting |
+| `action_item` | Tasks with owner, priority, and status |
+| `deadline` | Tasks with their owner and deadline |
+| `outcome` | Outcomes, next steps, and risks |
 
-You ask a question through a Streamlit text box, and the agent (powered by Gemini `gemini-2.5-flash-lite`) decides whether it can answer directly or needs to call one of the tools — then returns the final response.
+Each agent returns **structured output** (via Pydantic schemas) instead of free-form text, so the final MOM is always consistently formatted. The result is displayed as a Markdown report in the app and can be downloaded as a `.md` file.
 
 ## Project structure
 
 ```
 .
-├── app.py             # Streamlit UI + agent setup (LLM, prompt, tools, executor)
-├── tools.py            # Custom LangChain tools (calculator, word_counter)
+├── app.py             # Streamlit UI + button logic that assembles the final MOM
+├── agents.py           # Builds the 5 AI agents and runs them against the transcript
+├── schemas.py          # Pydantic models defining each agent's structured output
 ├── main.py             # Placeholder entry point (not used by the app)
 ├── requirements.txt    # Python dependencies
 └── .python-version     # Pinned Python version
@@ -26,78 +30,71 @@ You ask a question through a Streamlit text box, and the agent (powered by Gemin
 
 ## How it works
 
-1. **`tools.py`** defines two functions decorated with LangChain's `@tool`, turning them into callable tools the agent can invoke.
-2. **`app.py`**:
-   - Loads your `GOOGLE_API_KEY` from a `.env` file.
-   - Initializes a `ChatGoogleGenerativeAI` model (Gemini).
-   - Builds a prompt telling the agent to use tools only when necessary (e.g. for calculations or word counts).
-   - Creates a `tool_calling_agent` and wraps it in an `AgentExecutor`.
-   - Renders a minimal Streamlit UI with an input box and "Ask Agent" button.
+1. **`schemas.py`** defines Pydantic models (`SummaryOutput`, `DecisionOutput`, `ActionItemOutput`, `DeadlineOutput`, `OutcomeOutput`) describing the exact shape of data each agent must return.
+2. **`agents.py`** builds one LangChain agent per task using `ChatGroq` + `with_structured_output`, so each agent's response is forced into its schema. A shared system prompt (`RULES`) tells every agent to ignore filler words, never guess, and return "Not Mentioned" when info is missing.
+3. **`app.py`**:
+   - Loads your `GROQ_API_KEY` from a `.env` file.
+   - Takes the transcript from a text box.
+   - Runs all 5 agents against it.
+   - Assembles their outputs into one formatted Markdown MOM (Summary, Discussion Points, Decisions, Action Items table, Deadlines, Outcomes, Next Steps).
+   - Displays it in-app and offers a **Download MOM** button.
 
 ## Setup
 
-### 1. Clone the repo
-
-```bash
-git clone https://github.com/techakash32/LangChain-Agent-with-Tools.git
-cd LangChain-Agent-with-Tools
-```
+### 1. Get the project
+Download/clone the project folder and open it in VS Code.
 
 ### 2. Create a virtual environment (recommended)
-
 ```bash
 python -m venv venv
-source venv/bin/activate   # On Windows: venv\Scripts\activate
+venv\Scripts\activate      # Windows
+source venv/bin/activate   # Mac/Linux
 ```
 
 ### 3. Install dependencies
-
 ```bash
 pip install -r requirements.txt
 ```
 
-### 4. Add your Google API key
-
+### 4. Add your Groq API key
 Create a `.env` file in the project root:
-
 ```
-GOOGLE_API_KEY=your_google_api_key_here
+GROQ_API_KEY=your_groq_api_key_here
 ```
-
-You can generate a key from [Google AI Studio](https://aistudio.google.com/app/apikey).
+Get a free key from [Groq Console](https://console.groq.com/keys).
 
 ### 5. Run the app
-
 ```bash
 streamlit run app.py
 ```
-
-Then open the local URL Streamlit prints (usually `http://localhost:8501`) and start asking questions — try:
-- `"What is 45 * (12 - 7)?"` → triggers the `calculator` tool
-- `"How many words are in: LangChain makes building agents easier"` → triggers the `word_counter` tool
-- `"What is the capital of France?"` → answered directly, no tool needed
+Then open the local URL Streamlit prints (usually `http://localhost:8501`), paste a meeting transcript, and click **Generate MOM**.
 
 ## Tech stack
 
-- [LangChain](https://python.langchain.com/) — agent orchestration & tool calling
-- [Google Gemini](https://ai.google.dev/) — LLM backend (`gemini-2.5-flash-lite`)
+- [LangChain](https://python.langchain.com/) — agent orchestration & structured output
+- [Groq](https://groq.com/) — fast LLM inference (`llama-3.3-70b-versatile`)
 - [Streamlit](https://streamlit.io/) — web UI
 - [python-dotenv](https://pypi.org/project/python-dotenv/) — environment variable management
+- [Pydantic](https://docs.pydantic.dev/) — structured output validation
 
-## Notes / learning goals
+## Example
 
-This repo is part of a LangChain learning exercise, focused on:
-- Defining custom tools with the `@tool` decorator
-- Using `create_tool_calling_agent` + `AgentExecutor`
-- Writing a system prompt that steers an agent toward tool use only when needed
-- Wrapping a LangChain agent in a simple Streamlit front end
+Paste a transcript like:
+```
+Rahul: Let's start the sprint review. Priya, what's the status on the login module?
+Priya: Login module and payment gateway are done. Notification system needs 2 more days.
+Rahul: Okay, deadline for notification system is Friday. Amit, you own that.
+```
+
+Click **Generate MOM** and get back a structured report with summary, decisions, an action items table (owner/task/priority/status), deadlines, and next steps — ready to share with your team.
 
 ## Possible next steps
 
-- Add more tools (e.g. web search, unit conversion)
-- Add conversation memory so the agent remembers previous turns
-- Stream responses instead of waiting for the full output
-- Add error handling around the `calculator` tool's use of `eval` (currently unsafe for untrusted input)
+- Add support for uploading transcript files (`.txt`, `.docx`) instead of pasting text
+- Add speaker-based analysis (who spoke the most, sentiment per speaker)
+- Export MOM as PDF/Word in addition to Markdown
+- Add error handling for malformed/very long transcripts
+- Add conversation memory if used for recurring meeting series
 
 ## License
 
